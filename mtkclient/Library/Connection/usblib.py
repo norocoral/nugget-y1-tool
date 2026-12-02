@@ -151,6 +151,12 @@ class UsbClass(DeviceClass):
                 pass
 
     def set_fast_mode(self, enabled):
+        # On macOS, the fast read path uses a buffer smaller than the
+        # device's wMaxPacketSize and libusb raises OverflowError. Force
+        # the slow path (read_sz = max(sz, wMaxPacketSize)) on Darwin.
+        if sys.platform.startswith('darwin'):
+            self.fast = False
+            return
         self.fast = bool(enabled)
 
     def verify_data(self, data, pre="RX:"):

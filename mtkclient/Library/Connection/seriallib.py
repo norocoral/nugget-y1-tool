@@ -57,6 +57,11 @@ class SerialClass(DeviceClass):
         else:
             return False
         self.device._reset_input_buffer = _reset_input_buffer
+        # macOS/pyserial does not assert control lines on open, unlike
+        # Windows COM drivers. The MTK preloader (MT65xx, CDC) gates its
+        # RX on DTR; without DTR asserted it never answers the handshake.
+        self.device.dtr = True
+        self.device.rts = False
         try:
             self.device.open()
         except Exception as e:
@@ -101,6 +106,14 @@ class SerialClass(DeviceClass):
         for port in serial.tools.list_ports.comports():
             for usbid in self.portconfig:
                 if "ttyUSB" in port.device or "ttyACM" in port.device:
+                    if port.device not in ids:
+                        ids.append(port.device)
+                # macOS enumerates CDC devices as /dev/cu.usbmodem* and
+                # FTDI-like adapters as /dev/cu.usbserial*; accept any Media
+                # Tek (0x0E8D) serial device there regardless of its PID.
+                elif sys.platform == "darwin" and port.vid == 0x0E8D and (
+                        "usbmodem" in port.device or "usbserial" in port.device):
+                    self.info(f"Detected {hex(port.vid)}:{hex(port.pid or 0)} device at: {port.device}")
                     if port.device not in ids:
                         ids.append(port.device)
                 elif port.vid == usbid and port.pid in self.portconfig[usbid]:

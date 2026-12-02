@@ -178,6 +178,14 @@ class Port(metaclass=LogBase):
         brom_pids = [0x3, 0xF200, 0xD1E9, 0xD1E2, 0xD1EC, 0xD1DD]
         if self.cdc.pid not in brom_pids:
             ep_out(b"\xa0")  # Send first byte separately if needed
+            # macOS: read and discard the wake-up response. Non-BROM PIDs
+            # (e.g. MT65xx Preloader 0x2000) flood "READY" after the wake
+            # byte; consuming it stops stale data from breaking the echo
+            # checks below.
+            try:
+                ep_in(maxinsize, timeout=100)
+            except Exception:
+                pass
 
         for attempt in range(retries):
             received = b""
@@ -187,9 +195,11 @@ class Port(metaclass=LogBase):
                     if written != 1:
                         raise ValueError("Write failed")
 
-                    # Read exactly 1 echo byte (fastest)
-                    echo = ep_in(1, timeout=500)
-                    if len(echo) != 1 or echo[0] != (~byte & 0xFF):
+                    # Read with max packet size: macOS libusb raises
+                    # OverflowError on transfers smaller than the device's
+                    # actual packet size.
+                    echo = ep_in(maxinsize, timeout=500)
+                    if len(echo) < 1 or echo[0] != (~byte & 0xFF):
                         raise ValueError(f"Echo mismatch: got {echo!r}, expected {~byte & 0xFF:02x}")
 
                     received += echo

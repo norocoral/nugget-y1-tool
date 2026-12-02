@@ -353,7 +353,7 @@ def flash_task(rid):
         
         for _ in range(60):
             check_powered_on()
-            ok, found = run_flash("boot", rid)
+            ok, found = run_flash("bootimg", rid)
             if ok or found or not alive(rid):
                 break
             time.sleep(1)
